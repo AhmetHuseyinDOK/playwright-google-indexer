@@ -1,15 +1,17 @@
 # Google Search Console Indexing Automation
 
-This Playwright automation script connects to an existing Google Chrome browser and automates the process of requesting indexing for URLs in Google Search Console.
+This Playwright automation script connects to an existing Google Chrome browser and automates the process of requesting indexing for URLs in Google Search Console. It supports both individual URL indexing and batch processing from sitemaps.
 
 ## Features
 
 - Connects to existing Chrome browser instance (no need to handle authentication)
 - Navigates to Google Search Console URL inspection page
-- Inputs URL to inspect
-- Automatically clicks "Request Indexing" button
+- Supports individual URL indexing and batch processing
+- Automatically extracts URLs from sitemaps for bulk indexing
+- Inputs URL to inspect and automatically clicks "Request Indexing" button
 - Takes screenshots at each step for debugging
 - Comprehensive error handling and logging
+- Progress tracking and result reporting
 
 ## Prerequisites
 
@@ -45,44 +47,111 @@ This Playwright automation script connects to an existing Google Chrome browser 
    - In the Chrome browser that's running with debugging enabled
    - Go to [Google Search Console](https://search.google.com/search-console/)
    - Login with your Google account that has access to the domain
-   - Make sure you're logged in and can access the essaytutor.app property
+   - Make sure you're logged in and can access the target property
 
 ## Usage
 
-### Basic Usage
+### Option 1: Individual URL Indexing
 
 ```bash
-npm start "https://essaytutor.app/your-page-url"
+npm start
 ```
 
-### Alternative Usage
+This runs the default example with predefined URLs. Edit `index.js` to customize the URLs:
+
+```javascript
+const urlsToIndex = [
+  'https://essaytutor.app/en/blog/toefl-writing-timed-practice',
+  'https://essaytutor.app/kr/blog/jakga-deumja-gyug',
+];
+```
+
+### Option 2: Sitemap-Based Batch Indexing
 
 ```bash
-node index.js "https://essaytutor.app/your-page-url"
+node sitemap-indexer.js
+```
+
+This automatically:
+1. Fetches your sitemap.xml
+2. Extracts all English blog URLs (`/en/blog/`)
+3. Requests indexing for each URL in batch
+
+### Option 3: Custom Domain and URLs
+
+```javascript
+const { GoogleSearchConsoleIndexer } = require('./google-search-indexer.js');
+
+async function customIndexing() {
+  const domain = 'yourdomain.com';
+  const urls = [
+    'https://yourdomain.com/page1',
+    'https://yourdomain.com/page2'
+  ];
+
+  const indexer = new GoogleSearchConsoleIndexer(domain);
+  
+  try {
+    await indexer.init();
+    const results = await indexer.processUrls(urls);
+    indexer.printResults(results);
+  } catch (error) {
+    console.error('Error:', error);
+  } finally {
+    await indexer.close();
+  }
+}
 ```
 
 ### Examples
 
 ```bash
-# Request indexing for a blog post
-npm start "https://essaytutor.app/en/blog/toefl-discussion-responses"
+# Run default example with predefined URLs
+npm start
 
-# Request indexing for a landing page
-npm start "https://essaytutor.app/pricing"
+# Index all English blog URLs from sitemap
+node sitemap-indexer.js
 
-# Request indexing for a category page
-npm start "https://essaytutor.app/categories/academic-writing"
+# Custom domain indexing
+node -e "
+const { GoogleSearchConsoleIndexer } = require('./google-search-indexer.js');
+const indexer = new GoogleSearchConsoleIndexer('yourdomain.com');
+indexer.init().then(() => 
+  indexer.processUrls(['https://yourdomain.com/page1'])
+).then(results => {
+  indexer.printResults(results);
+  indexer.close();
+});
+"
 ```
 
 ## How It Works
 
 1. **Connection**: The script connects to your existing Chrome browser using Chrome DevTools Protocol
-2. **Navigation**: Navigates to the Google Search Console URL inspection page
-3. **URL Input**: Finds the URL input field and enters the URL you want to inspect
-4. **Inspection**: Triggers the URL inspection process
-5. **Request Indexing**: Locates and clicks the "Request Indexing" button
-6. **Confirmation**: Waits for confirmation that the request was submitted
-7. **Screenshots**: Takes screenshots at each step for debugging purposes
+2. **Navigation**: Navigates to the Google Search Console URL inspection page for your domain
+3. **Batch Processing**: For each URL in the list:
+   - Finds the URL input field and enters the URL
+   - Triggers the URL inspection process
+   - Locates and clicks the "Request Indexing" button
+   - Waits for confirmation that the request was submitted
+4. **Progress Tracking**: Shows progress and results for each URL
+5. **Screenshots**: Takes screenshots at each step for debugging purposes
+
+## Sitemap Integration
+
+The `sitemap-indexer.js` provides automatic URL discovery:
+
+- Fetches your sitemap.xml file
+- Parses XML to extract all URLs
+- Filters for specific patterns (e.g., English blog posts)
+- Processes URLs in batch
+
+To customize sitemap processing, edit the filtering logic in `sitemap-indexer.js`:
+
+```javascript
+// Change this line to filter different URL patterns
+const englishBlogUrls = allUrls.filter(url => url.includes('/en/blog/'));
+```
 
 ## Screenshots
 
@@ -93,6 +162,53 @@ The script automatically takes screenshots at key points:
 - `04-indexing-failed.png` - If indexing request fails
 - `05-final-success.png` - Final success state
 - `error-screenshot.png` - If any unexpected error occurs
+
+## Configuration
+
+You can modify the script to work with different properties by updating these values:
+
+**In `index.js`:**
+```javascript
+const domain = 'yourdomain.com'; // Change to your domain
+const urlsToIndex = [
+  'https://yourdomain.com/your-page-url',
+  // Add more URLs here
+];
+```
+
+**In `sitemap-indexer.js`:**
+```javascript
+const domain = 'yourdomain.com'; // Change to your domain
+const sitemapUrl = 'https://yourdomain.com/sitemap.xml'; // Your sitemap URL
+```
+
+## API Usage
+
+You can use this as a module in other Node.js applications:
+
+```javascript
+const { GoogleSearchConsoleIndexer } = require('./google-search-indexer.js');
+const { SitemapIndexer } = require('./sitemap-indexer.js');
+
+// Individual URL indexing
+async function requestIndexing() {
+  const automation = new GoogleSearchConsoleIndexer('yourdomain.com');
+  const success = await automation.run('https://yourdomain.com/your-page');
+  
+  if (success) {
+    console.log('Indexing requested successfully!');
+  } else {
+    console.log('Failed to request indexing');
+  }
+}
+
+// Sitemap-based indexing
+async function indexFromSitemap() {
+  const sitemapIndexer = new SitemapIndexer('yourdomain.com', 'https://yourdomain.com/sitemap.xml');
+  const results = await sitemapIndexer.indexAllEnglishBlogs();
+  console.log(`Processed ${results.length} URLs`);
+}
+```
 
 ## Troubleshooting
 
@@ -123,7 +239,7 @@ The script automatically takes screenshots at key points:
 
 2. Login with your Google account
 
-3. Verify you have access to the essaytutor.app property
+3. Verify you have access to the target property
 
 4. Run the script again
 
@@ -143,49 +259,31 @@ The script automatically takes screenshots at key points:
 1. Google Search Console has rate limits for indexing requests
 2. Wait a few minutes before trying again
 3. Don't run the script too frequently for the same domain
+4. Consider adding delays between requests in batch processing
 
-## Configuration
+### Sitemap Issues
 
-You can modify the script to work with different properties by updating these values in `index.js`:
+**Error: Failed to fetch sitemap**
 
-```javascript
-this.propertyId = 'sc-domain:essaytutor.app'; // Change to your domain
-this.inspectionId = '-SHo57nkKE8ov8oJvoBq4g'; // This can remain the same
-```
-
-## API Usage
-
-You can also use this as a module in other Node.js applications:
-
-```javascript
-const GoogleSearchConsoleAutomation = require('./index.js');
-
-async function requestIndexing() {
-  const automation = new GoogleSearchConsoleAutomation();
-  const success = await automation.run('https://essaytutor.app/your-page');
-  
-  if (success) {
-    console.log('Indexing requested successfully!');
-  } else {
-    console.log('Failed to request indexing');
-  }
-}
-
-requestIndexing();
-```
+1. Verify your sitemap URL is correct and accessible
+2. Check if your sitemap requires authentication
+3. Ensure the sitemap is in valid XML format
+4. Verify the domain matches your Search Console property
 
 ## Limitations
 
 1. **Manual Login Required**: You need to be logged in to Google Search Console in the Chrome browser
 2. **Rate Limits**: Google Search Console has limits on how many indexing requests you can make
 3. **UI Dependencies**: The script depends on Google's current UI structure, which may change
-4. **Single Domain**: Currently configured for essaytutor.app domain
+4. **Domain Specific**: Currently configured for specific domains (easily customizable)
+5. **Sitemap Format**: Sitemap integration expects standard XML sitemap format
 
 ## Security Notes
 
 - The script connects to your existing Chrome browser, so it uses your existing authentication
 - No credentials are stored or transmitted
 - Make sure to close the debugging Chrome instance when done for security
+- Sitemap URLs are fetched over HTTPS for security
 
 ## Support
 
@@ -194,7 +292,8 @@ If you encounter issues:
 1. Check the console output for error messages
 2. Review the screenshots in the project directory
 3. Ensure you're logged in to Google Search Console
-4. Verify the URL you're trying to index is valid and belongs to your property
+4. Verify the URLs you're trying to index are valid and belong to your property
+5. Check that your sitemap is accessible and properly formatted
 
 ## License
 
