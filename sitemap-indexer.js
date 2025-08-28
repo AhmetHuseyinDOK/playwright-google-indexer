@@ -19,7 +19,7 @@ class SitemapIndexer {
     });
   }
 
-  async getEnglishBlogUrls() {
+  async getRecentlyUpdatedUrls() {
     console.log('📥 Fetching sitemap...');
     const sitemapXml = await this.fetchSitemap();
     
@@ -27,18 +27,44 @@ class SitemapIndexer {
     const parser = new xml2js.Parser();
     const result = await parser.parseStringPromise(sitemapXml);
     
-    const allUrls = result.urlset.url.map(entry => entry.loc[0]);
-    const englishBlogUrls = allUrls.filter(url => url.includes('/en/blog/'));
+    // Get today and yesterday's dates
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
     
-    console.log(`📊 Found ${allUrls.length} total URLs, ${englishBlogUrls.length} English blog URLs`);
-    return englishBlogUrls;
+    // Format dates as YYYY-MM-DD for comparison
+    const todayStr = today.toISOString().split('T')[0];
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    
+    console.log(`📅 Looking for pages updated on ${yesterdayStr} or ${todayStr}`);
+    
+    const allEntries = result.urlset.url;
+    const recentlyUpdatedUrls = [];
+    
+    allEntries.forEach(entry => {
+      const url = entry.loc[0];
+      let lastmod = null;
+      
+      // Check if lastmod exists and extract the date part
+      if (entry.lastmod && entry.lastmod[0]) {
+        lastmod = entry.lastmod[0].split('T')[0]; // Get just the date part (YYYY-MM-DD)
+      }
+      
+      // Include URLs updated today or yesterday
+      if (lastmod === todayStr || lastmod === yesterdayStr) {
+        recentlyUpdatedUrls.push(url);
+      }
+    });
+    
+    console.log(`📊 Found ${allEntries.length} total URLs, ${recentlyUpdatedUrls.length} recently updated URLs`);
+    return recentlyUpdatedUrls;
   }
 
-  async indexAllEnglishBlogs() {
+  async indexRecentlyUpdatedPages() {
     try {
-      const urls = await this.getEnglishBlogUrls();
+      const urls = await this.getRecentlyUpdatedUrls();
       
-      console.log(`🎯 Starting indexing automation for ${urls.length} English blog URLs`);
+      console.log(`🎯 Starting indexing automation for ${urls.length} recently updated URLs`);
       console.log(`🌐 Domain: ${this.domain}\n`);
       
       await this.indexer.init();
@@ -60,7 +86,7 @@ async function runSitemapIndexing() {
   const sitemapUrl = 'https://essaytutor.app/sitemap.xml';
   
   const sitemapIndexer = new SitemapIndexer(domain, sitemapUrl);
-  await sitemapIndexer.indexAllEnglishBlogs();
+  await sitemapIndexer.indexRecentlyUpdatedPages();
 }
 
 if (require.main === module) {
